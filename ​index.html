@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>발판 리듬 게임</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 10px;
+      background: #111827;
+      color: #fff;
+      font-family: sans-serif;
+      text-align: center;
+    }
+    #setup {
+      width: 320px;
+      margin: 0 auto 10px;
+      padding: 10px;
+      background: #1f2937;
+      border: 2px solid #38bdf8;
+      border-radius: 10px;
+      text-align: left;
+    }
+    .field {
+      margin-bottom: 8px;
+    }
+    .field label {
+      display: block;
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 3px;
+    }
+    .field select {
+      width: 100%;
+      padding: 7px;
+      font-size: 14px;
+      border-radius: 6px;
+      background: #374151;
+      color: #fff;
+      border: 1px solid #6b7280;
+    }
+    #startBtn {
+      width: 100%;
+      padding: 11px;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      background: #22c55e;
+      color: #111827;
+      cursor: pointer;
+    }
+    #hud {
+      margin: 8px 0;
+      font-size: 15px;
+      font-weight: bold;
+    }
+    #game {
+      position: relative;
+      width: 320px;
+      height: 340px;
+      margin: 0 auto;
+      background: #1f2937;
+      border: 2px solid #4b5563;
+      overflow: hidden;
+    }
+    .target-line {
+      position: absolute;
+      bottom: 55px;
+      width: 100%;
+      height: 44px;
+      border-top: 2px dashed #38bdf8;
+      border-bottom: 2px dashed #38bdf8;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      font-size: 20px;
+      color: #9ca3af;
+    }
+    .note {
+      position: absolute;
+      top: -40px;
+      width: 60px;
+      height: 38px;
+      border-radius: 8px;
+      background: #facc15;
+      color: #111827;
+      font-weight: bold;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #pads {
+      width: 320px;
+      margin: 10px auto 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    button.pad {
+      padding: 13px 0;
+      font-size: 20px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: #fff;
+      font-weight: bold;
+    }
+    button.pad:active {
+      background: #2563eb;
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <div id="setup">
+    <div class="field">
+      <label for="songSelect">노래 선택</label>
+      <select id="songSelect">
+        <option value="arcade">1. 오락실 질주</option>
+        <option value="star">2. 반짝 밤하늘</option>
+        <option value="march">3. 용감한 행진</option>
+        <option value="jump">4. 통통 점프</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="diffSelect">난이도</label>
+      <select id="diffSelect">
+        <option value="easy">쉬움</option>
+        <option value="normal" selected>보통</option>
+        <option value="hard">어려움</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="speedSelect">낙하 속도</label>
+      <select id="speedSelect">
+        <option value="3">느림 (3)</option>
+        <option value="5" selected>보통 (5)</option>
+        <option value="7">빠름 (7)</option>
+      </select>
+    </div>
+
+    <button id="startBtn" type="button">게임 시작</button>
+  </div>
+
+  <div id="hud">
+    점수: <span id="score">0</span> |
+    콤보: <span id="combo">0</span> |
+    <span id="judge">대기 중</span>
+  </div>
+
+  <div id="game">
+    <div class="target-line">
+      <div>←</div>
+      <div>↓</div>
+      <div>↑</div>
+      <div>→</div>
+    </div>
+  </div>
+
+  <div id="pads">
+    <button class="pad" type="button" data-dir="0">←</button>
+    <button class="pad" type="button" data-dir="1">↓</button>
+    <button class="pad" type="button" data-dir="2">↑</button>
+    <button class="pad" type="button" data-dir="3">→</button>
+  </div>
+
+  <script>
+    const dirs = ["←", "↓", "↑", "→"];
+    const lanes = [10, 90, 170, 250];
+    const setupBox = document.getElementById("setup");
+    const game = document.getElementById("game");
+    const scoreEl = document.getElementById("score");
+    const comboEl = document.getElementById("combo");
+    const judgeEl = document.getElementById("judge");
+
+    const songs = {
+      arcade: [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99],
+      star: [440.0, 523.25, 659.25, 587.33, 523.25, 493.88, 440.0, 392.0],
+      march: [392.0, 523.25, 523.25, 587.33, 659.25, 659.25, 587.33, 523.25],
+      jump: [659.25, 783.99, 659.25, 523.25, 783.99, 880.0, 783.99, 659.25],
+    };
+
+    const diffMs = {
+      easy: 1100,
+      normal: 800,
+      hard: 520,
+    };
+
+    let score = 0;
+    let combo = 0;
+    let speed = 5;
+    let notes = [];
+    let isPlaying = false;
+    let spawnTimer = null;
+    let musicTimer = null;
+    let noteIdx = 0;
+    let audioCtx = null;
+
+    function playTone(freq) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.22);
+    }
+
+    function resetCombo() {
+      combo = 0;
+      comboEl.textContent = combo;
+    }
+
+    function spawnNote() {
+      const dir = Math.floor(Math.random() * 4);
+      const el = document.createElement("div");
+      el.className = "note";
+      el.textContent = dirs[dir];
+      el.style.left = lanes[dir] + "px";
+      game.appendChild(el);
+      notes.push({ dir, y: -40, el });
+    }
+
+    function hit(dir) {
+      if (!isPlaying) return;
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        if (n.dir === dir && n.y >= 220 && n.y <= 310) {
+          combo += 1;
+          score += 100 + combo * 10;
+          scoreEl.textContent = score;
+          comboEl.textContent = combo;
+          judgeEl.textContent = combo + " COMBO!";
+          n.el.remove();
+          notes.splice(i, 1);
+          return;
+        }
+      }
+      judgeEl.textContent = "MISS";
+      resetCombo();
+    }
+
+    document.getElementById("startBtn").addEventListener("click", () => {
+      clearInterval(spawnTimer);
+      clearInterval(musicTimer);
+      notes.forEach((n) => n.el.remove());
+      notes = [];
+
+      const song = document.getElementById("songSelect").value;
+      const diff = document.getElementById("diffSelect").value;
+      speed = Number(document.getElementById("speedSelect").value);
+
+      score = 0;
+      combo = 0;
+      noteIdx = 0;
+      scoreEl.textContent = "0";
+      comboEl.textContent = "0";
+      judgeEl.textContent = "GO!";
+      setupBox.style.display = "none";
+      isPlaying = true;
+
+      const interval = diffMs[diff];
+      const melody = songs[song];
+
+      spawnTimer = setInterval(spawnNote, interval);
+      musicTimer = setInterval(() => {
+        playTone(melody[noteIdx % melody.length]);
+        noteIdx += 1;
+      }, interval);
+    });
+
+    document.querySelectorAll(".pad").forEach((btn) => {
+      btn.addEventListener("pointerdown", () => hit(Number(btn.dataset.dir)));
+    });
+
+    const keyMap = {
+      ArrowLeft: 0,
+      ArrowDown: 1,
+      ArrowUp: 2,
+      ArrowRight: 3,
+    };
+    window.addEventListener("keydown", (e) => {
+      if (keyMap[e.key] !== undefined) {
+        hit(keyMap[e.key]);
+      }
+    });
+
+    function loop() {
+      if (isPlaying) {
+        for (let i = notes.length - 1; i >= 0; i--) {
+          const n = notes[i];
+          n.y += speed;
+          n.el.style.top = n.y + "px";
+          if (n.y > 340) {
+            judgeEl.textContent = "MISS";
+            resetCombo();
+            n.el.remove();
+            notes.splice(i, 1);
+          }
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
